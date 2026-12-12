@@ -1192,11 +1192,7 @@ export class ChauffageProgrammeCard extends LitElement {
       if (this._slotDrag.active) this._slotDrag.cancel();
       else this._overrideEnd.up();
     });
-    root.addEventListener('touchmove', (e) => {
-      const t = e.touches && e.touches[0];
-      if (t && this._dragCreate.cancelIfScrolled(t.clientY)) return;
-      if (this._dragCreate.started) e.preventDefault();
-    }, { passive: false });
+    root.addEventListener('touchmove', (e) => this._dragCreate.touchMove(e), { passive: false });
 
     // Right click (or long press on Android) on a row: opens the menu at the pointer
     root.addEventListener('contextmenu', (e: any) => {
