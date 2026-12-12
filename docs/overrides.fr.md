@@ -61,6 +61,9 @@ bouton sous la dérogation, par exemple *Jusqu'à 17:30 (prochain créneau)*.
   préréglage ou une température. Tous les utilisateurs peuvent créer une dérogation, pas
   seulement les administrateurs. Sur une climatisation, vous pouvez aussi choisir le mode HVAC.
   Voir [Climatisations](air-conditioners.fr.md).
+- **En glissant sur aujourd'hui**, dans la fenêtre de détail du thermostat. Glissez sur la
+  journée. La dérogation commence maintenant et se termine à l'heure la plus tardive, et elle
+  garde le préréglage du créneau que vous avez touché.
 - **Depuis une automatisation**, avec l'action `chauffage.set_override`.
 
 Un changement qu'une automatisation ou un script fait directement sur le thermostat n'est pas

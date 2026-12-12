@@ -1385,6 +1385,8 @@ dashboards, automations, scripts and by voice without the card
   after the release leaves the popover open. *Delete* removes only that piece, so a boundary
   the drag moved stays moved.
   Restoring those boundaries waits for undo and redo. On the week, the drag draws a slot.
+  On the more-info block, a drag on today draws an override. It starts now and ends at the
+  later of the press and the finger, and it keeps the preset of the slot under the press.
 - **The visual editor follows HA's own card editors** (Entities, Tile): one row per thermostat
   (drag handle, picker, remove, edit), the edit button opening the thermostat's page with its
   optional name. It is built on HA's elements (`ha-entity-picker`, `ha-sortable`, `ha-form`),

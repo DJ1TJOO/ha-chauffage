@@ -56,6 +56,8 @@ for example *Until 17:30 (next slot)*.
 - **From the card**, or from the thermostat's more-info dialog. Choose *Off*, a preset or a
   temperature. Every user can start an override, not only administrators. On an air
   conditioner, you can also choose the HVAC mode. See [Air conditioners](air-conditioners.md).
+- **By dragging today** in the thermostat's more-info dialog. Drag across the day. The override
+  starts now and ends at the later time, and it keeps the preset of the slot you pressed.
 - **From an automation**, with the `chauffage.set_override` action.
 
 A change that an automation or a script makes directly on the thermostat is not an override.

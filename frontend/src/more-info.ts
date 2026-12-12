@@ -5,6 +5,7 @@ import { commands } from './client/commands.ts';
 import { SnapshotController } from './controllers/snapshot-controller.ts';
 import { slotColor } from './colors.ts';
 import { DAY_MIN, errorText, hasNoPreset, isFan, isOff, nowMin, pct, slotMode, todayIdx } from './common.ts';
+import { DragGesture } from './controllers/drag-gesture.ts';
 import { atMinutes, endMovedBy, endOfField, linksByKeyboard, listenTimeFields, timeFieldDone } from './fields.ts';
 import { notFollowingText } from './not-following.ts';
 import { COLS3_STYLE, FAN_STYLE, FIELD_BOX, OFF_COLOR, dayOn, fullNames, hasModeRow, hvacIconTemplate, hvacSlotStyle, parseDecimal, rowsOfDays } from './hvac.ts';
@@ -121,6 +122,7 @@ export class ChauffageMoreInfo extends LitElement {
   _weekOpen = false;
   _error: string | null = null;
   _drag: any = null;
+  _dragCreate = new DragOverride(this);
   _pieces: any[] = [];
   _placements: any = undefined;
   // What the block was drawn from last (see shouldUpdate)
@@ -147,7 +149,8 @@ export class ChauffageMoreInfo extends LitElement {
     root.addEventListener('pointerdown', (e) => this._onDown(e));
     root.addEventListener('pointermove', (e) => this._onMove(e));
     root.addEventListener('pointerup', () => this._onUp());
-    root.addEventListener('pointercancel', () => this._onUp());
+    root.addEventListener('pointercancel', () => this._onCancel());
+    root.addEventListener('touchmove', (e) => this._dragCreate.touchMove(e), { passive: false });
     return root;
   }
 
@@ -177,7 +180,7 @@ export class ChauffageMoreInfo extends LitElement {
     const key = [this.hass.states[this.entity], client.data, data.overrides, data.thermostats, Math.floor(Date.now() / 60000), this._loc.signature,
       src.accessLevel(), src.admin, this.hass.entities && this.hass.entities[this.entity]];
     if (this._key && key.every((v, i) => v === this._key[i])) return false;
-    if (this._drag) return false; // no redraw while dragging
+    if (this._drag || this._dragCreate.started) return false; // no redraw while dragging
     if (focusedField(this.renderRoot, 'input.time')) { this._redrawLater = true; return false; } // nor while the end is typed
     this._key = key;
     return true;
@@ -408,7 +411,7 @@ export class ChauffageMoreInfo extends LitElement {
 
   _onDown(e) {
     const h = e.target.closest('.override-handle');
-    if (!h) return;
+    if (!h) { this._dragCreate.down(e); return; }
     const piece = (this._pieces || []).find((p) => p.isLast);
     if (!piece) return;
     e.preventDefault();
@@ -420,6 +423,7 @@ export class ChauffageMoreInfo extends LitElement {
   }
 
   _onMove(e) {
+    if (this._dragCreate.move(e)) return;
     const dr = this._drag;
     if (!dr) return;
     const step = MORE_INFO_STEP;
@@ -436,7 +440,14 @@ export class ChauffageMoreInfo extends LitElement {
     dr.time.data = this._loc.time(m);
   }
 
+  _onCancel() {
+    this._dragCreate.pointerCancel();
+    if (this._dragCreate.active) return;
+    this._onUp();
+  }
+
   _onUp() {
+    if (this._dragCreate.up()) return;
     const dr = this._drag;
     if (!dr) return;
     this._drag = null;
@@ -444,5 +455,76 @@ export class ChauffageMoreInfo extends LitElement {
     dr.el.style.width = dr.width;
     dr.time.data = dr.tip;
     if (dr.moved) this._setEnd(atMinutes(dr.piece.d0, dr.end, new Date()));
+  }
+
+  _createOverride({ end, dragStart }) {
+    if (end - nowMin() < MORE_INFO_STEP) return;
+
+    const slot = this._slotAt(dragStart);
+    const meaning = slot && slot.preset && dataSource(this.hass).targets(this.entity)[slot.preset];
+    if (!meaning) return;
+
+    this._send({
+      target: meaning, preset: slot.preset,
+      start: new Date().toISOString(), end: atMinutes(new Date(), end, new Date()).toISOString(),
+    });
+  }
+
+  _minuteAt(bar, clientX) {
+    const r = bar.getBoundingClientRect();
+    const raw = Math.max(0, Math.min(DAY_MIN, ((clientX - r.left) / (r.width || 1)) * DAY_MIN));
+    return Math.round(raw / MORE_INFO_STEP) * MORE_INFO_STEP;
+  }
+
+  _slotAt(minute) {
+    const week = activeWeek(dataSource(this.hass), this.entity);
+    if (!week) return null;
+
+    const segs = dayOn(this.hass, this.entity, week[todayIdx()]);
+    let slot = segs[0];
+    segs.forEach((s) => { if (s.start <= minute) slot = s; });
+    return slot;
+  }
+
+}
+
+class DragOverride extends DragGesture<ChauffageMoreInfo> {
+  hit(e) {
+    const bar = e.target.closest('.bar.big');
+    if (!bar || this.card._currentOverride() || dataSource(this.card.hass).paused(this.card.entity)) return null;
+
+    return { bar, idx: 0, middle: false, dragStart: this.card._minuteAt(bar, e.clientX) };
+  }
+
+  minuteOf(bar, x) {
+    return this.card._minuteAt(bar, x);
+  }
+
+  drawPreview() {
+    const drag = this.drag;
+    if (!drag) return;
+
+    const finger = drag.dragEnd == null ? drag.dragStart : drag.dragEnd;
+    const end = Math.max(drag.dragStart, finger);
+    const start = nowMin();
+    if (end - start < MORE_INFO_STEP) {
+      if (drag.preview) { drag.preview.remove(); drag.preview = null; }
+      return;
+    }
+
+    if (!drag.preview) {
+      const el = document.createElement('div');
+      el.className = 'override';
+      el.style.pointerEvents = 'none';
+      drag.bar.appendChild(el);
+      drag.preview = el;
+    }
+
+    drag.preview.style.left = `${pct(start)}%`;
+    drag.preview.style.width = `${pct(end - start)}%`;
+  }
+
+  commit(drawn) {
+    this.card._createOverride(drawn);
   }
 }

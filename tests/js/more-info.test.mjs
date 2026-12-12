@@ -291,6 +291,30 @@ describe('more-info block', () => {
     assert.match(text(el), /puis Éco \(planning\)/); // 11:30: the 08:30 eco slot
   });
 
+  test('a drag on today draws an override until the later minute, on the slot under the press', async () => {
+    const hass = withTargets({});
+    const el = await block(hass, 'climate.salon');
+    const bar = el.shadowRoot.querySelector('.bar.big');
+    bar.getBoundingClientRect = () => ({ left: 0, width: 1440, top: 0, right: 1440, bottom: 40, height: 40 });
+    const send = (type, clientX) => {
+      const e = new MouseEvent(type, { bubbles: true, composed: true, cancelable: true, clientX, clientY: 20 });
+      Object.defineProperty(e, 'pointerType', { value: 'mouse' });
+      Object.defineProperty(e, 'pointerId', { value: 1 });
+      bar.dispatchEvent(e);
+    };
+
+    send('pointerdown', 12 * 60);
+    send('pointermove', 14 * 60);
+    send('pointerup', 14 * 60); await settle();
+
+    const msg = hass.events.at(-1);
+    assert.equal(msg.type, 'chauffage/override/set');
+    assert.equal(msg.override.preset, 'eco');
+    assert.deepEqual(msg.override.target, { temperature: 17 });
+    assert.equal(msg.override.start, '2026-10-12T08:00:00.000Z');
+    assert.equal(msg.override.end, '2026-10-12T12:00:00.000Z');
+  });
+
   test('without an override, "Temporary setpoint…" then a preset creates one, for the override duration', async () => {
     const hass = withTargets({});
     const el = await block(hass, 'climate.salon');
