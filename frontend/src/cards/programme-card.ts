@@ -1,35 +1,37 @@
 import { LitElement, html, nothing, unsafeCSS } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { noticeTemplate, sourceNotice } from '../notices.ts';
-import { dataSource, renamedTo } from '../client/snapshot.ts';
-import { commands } from '../client/commands.ts';
 import { client } from '../client/chauffage-client.ts';
+import { commands } from '../client/commands.ts';
+import { dataSource, renamedTo } from '../client/snapshot.ts';
+import { DAY_MIN, HVAC_ORDER, ICON_COPY, ICON_OPEN, ICON_PASTE, ICON_ZOOM, NO_PRESET_MODES, SETTING_ATTRS, airSettings, clone, errorText, hasNoPreset, noPresetSlot, pct, pieceSettings, sameSlot, slotMode, slotOf, slotSettings, todayIdx, withSettings } from '../common.ts';
+import { entityLink } from '../components/shared/entity-link.ts';
+import type { ScheduleMenuHost } from '../components/shared/schedule-menu.ts';
+import { activateSchedule, scheduleMenu, toggleScheduleMenu } from '../components/shared/schedule-menu.ts';
+import { noPresetModes, weekLegend } from '../components/week/legend.ts';
+import { weekGrid } from '../components/week/week-grid.ts';
 import { DismissController } from '../controllers/dismiss-controller.ts';
+import { DragCreate, type DrawnSlot } from '../controllers/drag-create.ts';
+import { OverrideEndDrag } from '../controllers/override-end-drag.ts';
+import { SlotDrag } from '../controllers/slot-drag.ts';
 import { SnapshotController } from '../controllers/snapshot-controller.ts';
-import { groupPreference, historyPreference, saveGroupPreference, saveHistoryPreference, saveShownPreference, saveViewPreference, shownPreference, viewPreference } from '../state/preferences.ts';
-import { WeekDraft } from '../state/week-draft.ts';
-import { HistoryStore } from '../state/history-store.ts';
-import { OverrideDraft } from '../state/override-draft.ts';
-import { airSettings, clone, DAY_MIN, errorText, hasNoPreset, HVAC_ORDER, ICON_COPY, ICON_OPEN, ICON_PASTE, ICON_ZOOM, NO_PRESET_MODES, noPresetSlot, pct, pieceSettings, sameSlot, SETTING_ATTRS, slotMode, slotOf, slotSettings, todayIdx, withSettings } from '../common.ts';
 import { thermostatName } from '../names.ts';
 import { endMovedBy, endOfField, linksByKeyboard, listenTimeFields, timeFieldDone } from '../fields.ts';
+import { BAR_CLICK_Y_PX, CLICK_AFTER_DRAG_MS, DOUBLE_TAP_MS, DOUBLE_TAP_PX, PRESS_MS, X_SLOP_TOUCH } from '../gesture.ts';
 import { notFollowingText } from '../not-following.ts';
 import { SETPOINT_MARGIN, curveValue, rowsOfStates } from '../history.ts';
 import { MODE_LABELS, SETTING_LABELS, controlsHvac, dayOn, hvacIconTemplate, hvacModesOf, parseDecimal, presetModes, rowsOfDays, settingOptionsOf, slotModeOn, slotModesOf, slotOn } from '../hvac.ts';
 import { makeLocale } from '../i18n/locale.ts';
 import { LINK_TOKEN, inRowActions, navigate, openDevice, openMoreInfo, panelPath, panelTitle, withLink } from '../links.ts';
+import { noticeTemplate, sourceNotice } from '../notices.ts';
 import { RESUME, focusedField, overrideWithTemperature, slotName, targetOf, withoutAir } from '../override-edit.ts';
 import { overridePieces, tagSide } from '../override.ts';
 import { presetOf, sortedPresets } from '../presets.ts';
 import { openSettings } from '../settings-dialog.ts';
-import { copyOfDay, joinAt, joined, normalize, serializeDay } from '../slots.ts';
-import { activateSchedule, scheduleMenu, toggleScheduleMenu } from '../components/shared/schedule-menu.ts';
-import type { ScheduleMenuHost } from '../components/shared/schedule-menu.ts';
-import { entityLink } from '../components/shared/entity-link.ts';
-import { noPresetModes, weekLegend } from '../components/week/legend.ts';
-import { weekGrid } from '../components/week/week-grid.ts';
-import { OverrideEndDrag } from '../controllers/override-end-drag.ts';
-import { SlotDrag } from '../controllers/slot-drag.ts';
+import { copyOfDay, joinAt, joined, normalize, replaceWithSlot, serializeDay } from '../slots.ts';
+import { HistoryStore } from '../state/history-store.ts';
+import { OverrideDraft } from '../state/override-draft.ts';
+import { groupPreference, historyPreference, saveGroupPreference, saveHistoryPreference, saveShownPreference, saveViewPreference, shownPreference, viewPreference } from '../state/preferences.ts';
+import { WeekDraft } from '../state/week-draft.ts';
 import { STYLE } from '../styles.ts';
 import { VERSION } from '../version.ts';
 
@@ -46,9 +48,11 @@ export class ChauffageProgrammeCard extends LitElement {
   declare _copyWeekMenu: any;
   declare _dirtyTold: any;
   declare _draft: WeekDraft;
-  // The gestures on the week: a slot or a handle moved, the end of an override moved
+  // The gestures on the week: a slot or a handle moved, the end of an override moved, a long
+  // press that draws a slot
   _slotDrag = new SlotDrag(this);
   _overrideEnd = new OverrideEndDrag(this);
+  _dragCreate = new DragCreate(this);
   // Data pushed by the integration: the card follows it, and draws again
   _snapshot = new SnapshotController(this, () => this._sync(true));
   // A press outside the card, or Escape, closes its menus and popovers
@@ -1162,24 +1166,37 @@ export class ChauffageProgrammeCard extends LitElement {
       if (e.pointerType !== 'touch' && e.target.matches && e.target.matches('.bar.zoom')) this._hideReadout(e.target);
     }, true);
 
-    // Dragging: the end of an override (OverrideEndDrag), a slot or a handle (SlotDrag)
     root.addEventListener('pointerdown', (e: any) => {
       // Where the finger went down on a row: a tap on a handle opens the slot there. On a touch
       // screen the browser may move the click that follows to the centre of the handle
-      if (e.target.closest('.bar')) this._downAt = { x: e.clientX, t: Date.now() };
-      if (!this._overrideEnd.down(e)) this._slotDrag.down(e);
+      if (e.target.closest('.bar')) this._downAt = { x: e.clientX, y: e.clientY || 0, t: Date.now() };
+      if (this._overrideEnd.down(e)) return;
+      if (this._dragCreate.down(e)) return;
+      this._dragCreate.cancel();
+      this._slotDrag.down(e);
     });
     root.addEventListener('pointermove', (e: any) => {
-      if (!this._overrideEnd.move(e)) this._slotDrag.move(e);
+      if (this._overrideEnd.move(e)) return;
+      if (this._dragCreate.move(e)) return;
+      this._slotDrag.move(e);
     });
     root.addEventListener('pointerup', () => {
-      if (!this._overrideEnd.up()) this._slotDrag.up();
+      if (this._overrideEnd.up()) return;
+      if (this._dragCreate.up()) return;
+      this._slotDrag.up();
     });
-    // The browser took the gesture over (a scroll): the slots go back as they were (#67)
+    // The browser took the gesture over (a scroll): a slot drag goes back (#67). A create drag
+    // that already held on does not: the long press started it.
     root.addEventListener('pointercancel', () => {
+      this._dragCreate.pointerCancel();
       if (this._slotDrag.active) this._slotDrag.cancel();
       else this._overrideEnd.up();
     });
+    root.addEventListener('touchmove', (e) => {
+      const t = e.touches && e.touches[0];
+      if (t && this._dragCreate.cancelIfScrolled(t.clientY)) return;
+      if (this._dragCreate.started) e.preventDefault();
+    }, { passive: false });
 
     // Right click (or long press on Android) on a row: opens the menu at the pointer
     root.addEventListener('contextmenu', (e: any) => {
@@ -1285,6 +1302,7 @@ export class ChauffageProgrammeCard extends LitElement {
     const to = !inRowActions(e) && t.closest('[data-navigate]');
     if (to) return navigate(to.dataset.navigate);
     if ((this._draft.selection || this._overrideSel) && !t.closest('.editor, .seg, .handle, .override')) {
+      if (Date.now() - this._dragCreate.createdAt < CLICK_AFTER_DRAG_MS) return; // the click after a create drag lands on the bar
       this._draft.selection = null;
       this._overrideSel = null;
       if (!t.closest('button')) onlyClose();
@@ -1298,7 +1316,7 @@ export class ChauffageProgrammeCard extends LitElement {
   _tapWeek(e) {
     const override = e.target.closest('.override');
     if (override) {
-      if (e.target.closest('.override-handle') || Date.now() - this._overrideEnd.endedAt < 300) return;
+      if (e.target.closest('.override-handle') || Date.now() - this._overrideEnd.endedAt < CLICK_AFTER_DRAG_MS) return;
       this._draft.selection = null;
       this._overrideSel = { climate: override.dataset.climate, day: Number(override.dataset.day) };
       this.requestUpdate();
@@ -1306,27 +1324,47 @@ export class ChauffageProgrammeCard extends LitElement {
     }
     const handle = e.target.closest('.handle');
     const seg = handle ? null : e.target.closest('.seg');
-    if ((!seg && !handle) || Date.now() - this._slotDrag.slotMovedAt < 300 || Date.now() - this._slotDrag.handleMovedAt < 300) return;
-    const bar = (seg || handle).parentElement;
+    const barHit = !seg && !handle && e.target.matches && e.target.matches('.bar') ? e.target : null;
+    const recentDrag = Date.now() - this._slotDrag.slotMovedAt < CLICK_AFTER_DRAG_MS
+      || Date.now() - this._slotDrag.handleMovedAt < CLICK_AFTER_DRAG_MS
+      || Date.now() - this._dragCreate.createdAt < CLICK_AFTER_DRAG_MS;
+    if ((!seg && !handle && !barHit) || recentDrag) return;
+
+    const bar = barHit || (seg || handle).parentElement;
     const climate = bar.dataset.climate;
     if (!this._mayEdit(climate)) return; // read-only weeks: a tap opens nothing
+
     const day = Number(bar.dataset.day);
     let idx = seg ? Number(seg.dataset.idx) : 0;
     let own = false;
     let minute = this._minuteAt(bar, e.clientX);
-    if (handle) {
+    if (handle || barHit) {
       const down = this._downAt;
       this._downAt = null;
-      minute = this._minuteAt(bar, down && Date.now() - down.t < 1000 ? down.x : e.clientX);
+      const samePress = down && Date.now() - down.t < PRESS_MS;
+
+      if (barHit) {
+        const near = samePress
+          && Math.abs(e.clientX - down.x) < X_SLOP_TOUCH
+          && Math.abs((e.clientY || 0) - (down.y || 0)) < BAR_CLICK_Y_PX;
+        if (!near) return; // the click after a real drag or a scroll is not a tap on the slot
+      }
+
+      minute = this._minuteAt(bar, samePress ? down.x : e.clientX);
       this.week(climate)[day].forEach((s, i) => { if (s.start <= minute) idx = i; });
-      // A handle of the selected slot: the slot stays selected
-      const edge = Number(handle.dataset.idx);
-      own = !!this._draft.selection && this._draft.selection.climate === climate && this._draft.selection.day === day && (this._draft.selection.idx === edge || this._draft.selection.idx === edge - 1);
+
+      if (handle) {
+        const edge = Number(handle.dataset.idx);
+        const sel = this._draft.selection;
+        own = !!sel && sel.climate === climate && sel.day === day
+          && (sel.idx === edge || sel.idx === edge - 1);
+      }
     }
+
     const t = Date.now();
     const lc = this._lastClick;
     this._lastClick = { climate, day, t, x: e.clientX };
-    if (lc && lc.climate === climate && lc.day === day && t - lc.t < 400 && Math.abs(lc.x - e.clientX) < 10) {
+    if (lc && lc.climate === climate && lc.day === day && t - lc.t < DOUBLE_TAP_MS && Math.abs(lc.x - e.clientX) < DOUBLE_TAP_PX) {
       this._lastClick = null;
       // On a slot narrower than its two handles, the first tap selects the slot, and the
       // second one lands on a handle of the slot selected: it still cuts the slot. On a
@@ -1337,7 +1375,9 @@ export class ChauffageProgrammeCard extends LitElement {
       if (!handle || !own || short) this._split(climate, day, minute, short);
       return;
     }
+
     if (own) return;
+
     const sel = this._draft.selection;
     if (!sel || sel.climate !== climate || sel.day !== day || sel.idx !== idx) {
       this._overrideSel = null;
@@ -1475,6 +1515,30 @@ export class ChauffageProgrammeCard extends LitElement {
     }
     this._saveShown();
     this.requestUpdate();
+  }
+
+  _createSlot({ bar, start, end, dragStart }: DrawnSlot) {
+    const climate = bar.dataset.climate;
+    const day = Number(bar.dataset.day);
+    if (!this._mayEdit(climate) || end - start < this._config.step) return;
+
+    const segs = this.week(climate)[day];
+    let under = segs[0];
+    let coveringEnd = segs[0];
+    for (const s of segs) {
+      if (s.start <= dragStart) under = s;
+      if (s.start <= end) coveringEnd = s;
+      else break;
+    }
+
+    const { segs: next, idx } = replaceWithSlot(segs, start, end, { ...clone(under), cut: true });
+    const tail = next[idx + 1];
+    if (tail && coveringEnd.start < end) tail.cut = true;
+
+    this.week(climate)[day] = next;
+    this._overrideSel = null;
+    this._lastClick = null;
+    this._commit(climate, day, next[idx].start);
   }
 
   // Cuts the slot at a time of day: the piece from there to the slot's end is selected. `fit`: the cut is moved a step away from both ends of the

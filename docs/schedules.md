@@ -53,6 +53,8 @@ changes apply once you save them.
 - **Change a slot's preset.** Tap the slot, then tap a preset.
 - **Add a slot.** Double-tap a slot where the new slot should start. You can also tap the slot,
   then *+ Insert a slot*. The card then cuts the slot and selects a new slot in its middle.
+- **Draw a slot.** Hold on the week, then drag across the time the new slot should cover. The
+  card cuts that time out of the slot you held and opens it, so you can say what it is.
 - **Move a slot's start.** Drag the handle between two slots, or type the time in the slot's
   *from* field.
 - **Delete a slot.** Tap the slot, then *Delete*. The slot before takes over the deleted slot's

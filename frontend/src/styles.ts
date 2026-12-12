@@ -1,5 +1,22 @@
 import { COLS3_STYLE, FAN_STYLE, FIELD_BOX } from './hvac.ts';
 
+// Home Assistant writes a theme onto the page's html element. Every card inherits these.
+const ROOT_COLORS = `
+  --chauffage-override:#7b1fa2;
+  --chauffage-override-lite:#9c4dcc;
+  --chauffage-drag-create:#ad1457;
+  --chauffage-drag-create-lite:#ec407a;
+`;
+
+if (typeof document !== 'undefined' && document.documentElement) {
+  const root = document.documentElement.style;
+  for (const decl of ROOT_COLORS.split(';')) {
+    const cut = decl.indexOf(':');
+    if (cut < 1) continue;
+    root.setProperty(decl.slice(0, cut).trim(), decl.slice(cut + 1).trim());
+  }
+}
+
 // What opens in Home Assistant looks like a link, even without a mouse to hover it (every card)
 export const LINK_STYLE = `
   .mi-link { cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px;
@@ -282,7 +299,14 @@ export const STYLE = `
   .bar.ro .seg { cursor:default; }
   .seg.movable { cursor:grab; }
   .seg.movable:active { cursor:grabbing; }
-  .seg.movable.sel { touch-action:pan-y; } /* by touch, the selected slot slides sideways */
+  .seg.movable.sel { touch-action:pan-y; } /* the selected slot: a vertical swipe scrolls the page (#67) */
+  .stripes { position:absolute; top:3px; bottom:3px; box-sizing:border-box; border-radius:4px; border:2px solid #fff;
+    color:#fff; font-size:10.5px; font-weight:600; display:flex; align-items:center; padding:0 6px;
+    background:repeating-linear-gradient(135deg, var(--stripe) 0 6px, var(--stripe-lite) 6px 12px);
+    box-shadow:0 1px 4px rgba(0,0,0,.35); text-shadow:0 1px 1px rgba(0,0,0,.4); }
+  .drag-create { z-index:4; pointer-events:none;
+    --stripe:var(--chauffage-drag-create); --stripe-lite:var(--chauffage-drag-create-lite); }
+  .drag-create-label { line-height:1; }
   .handle { position:absolute; top:-3px; bottom:-3px; width:18px; margin-left:-9px; z-index:2;
     cursor:ew-resize; touch-action:pan-y; } /* a vertical swipe scrolls the page (#67) */
   .handle::after { content:''; position:absolute; left:7px; top:3px; bottom:3px; width:4px; border-radius:2px;
@@ -371,17 +395,13 @@ export const STYLE = `
   .editor.above::before { top:auto; bottom:-7px; border:0;
     border-right:1px solid var(--divider-color); border-bottom:1px solid var(--divider-color); }
   /* Override (temporary setpoint) drawn over the schedule */
-  .override { position:absolute; top:3px; bottom:3px; z-index:3; box-sizing:border-box; overflow:visible;
-    border-radius:4px; cursor:pointer; color:#fff; font-size:10.5px; font-weight:600; white-space:nowrap;
-    display:flex; align-items:center; padding:0 6px; border:2px solid #fff;
-    background:repeating-linear-gradient(135deg, #7b1fa2 0 6px, #9c4dcc 6px 12px);
-    box-shadow:0 1px 4px rgba(0,0,0,.35); text-shadow:0 1px 1px rgba(0,0,0,.4); }
-  .override { container-type:inline-size; }
+  .override { z-index:3; overflow:visible; cursor:pointer; white-space:nowrap; container-type:inline-size;
+    --stripe:var(--chauffage-override); --stripe-lite:var(--chauffage-override-lite); }
   .override .override-label { display:inline-flex; align-items:center; gap:3px; overflow:hidden; }
   .override .override-label .rest { display:inline-flex; align-items:center; gap:3px; }
   /* The label of an override next to its block, where the block is narrower than the label */
   .override-tag { position:absolute; top:50%; left:calc(100% + 12px); transform:translateY(-50%); display:none; align-items:center;
-    gap:3px; padding:1px 5px; border-radius:4px; border:1px solid #fff; background:#7b1fa2; line-height:1.3; }
+    gap:3px; padding:1px 5px; border-radius:4px; border:1px solid #fff; background:var(--stripe); line-height:1.3; }
   .override-tag.before { left:auto; right:calc(100% + 4px); }
   /* No room on either side without covering a slot's name: a flag above the bar */
   .override-tag.above { top:auto; bottom:calc(100% - 1px); left:-2px; transform:none; }
@@ -402,7 +422,8 @@ export const STYLE = `
     background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.45); }
   .override-handle:hover .tip, .override-handle.drag .tip { display:block; }
   .override-value { padding:2px 8px; border-radius:6px; color:#fff; font-weight:600;
-    background:repeating-linear-gradient(135deg, #7b1fa2 0 6px, #9c4dcc 6px 12px); }
+    --stripe:var(--chauffage-override); --stripe-lite:var(--chauffage-override-lite);
+    background:repeating-linear-gradient(135deg, var(--stripe) 0 6px, var(--stripe-lite) 6px 12px); }
   .muted { font-size:.85em; color:var(--secondary-text-color); }
   .ed-actions.start { margin-left:0; flex-wrap:wrap; }
   .btn.danger { color:var(--error-color,#db4437); border-color:var(--error-color,#db4437); }

@@ -49,7 +49,7 @@ export const MORE_INFO_STYLE = `
   .not-following { font-size:.92em; font-weight:500; margin-bottom:6px; }
   .status.derogation { display:flex; flex-direction:column; gap:var(--chauffage-row-gap); }
   .override-value { padding:2px 8px; border-radius:6px; color:#fff; font-weight:600;
-    background:repeating-linear-gradient(135deg, #7b1fa2 0 6px, #9c4dcc 6px 12px); }
+    background:repeating-linear-gradient(135deg, var(--chauffage-override) 0 6px, var(--chauffage-override-lite) 6px 12px); }
   .btns { display:flex; flex-wrap:wrap; gap:6px; }
   button { box-sizing:border-box; height:var(--chauffage-chip-h); font:inherit; font-size:13px; line-height:1; padding:0 10px;
     border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;
@@ -68,7 +68,7 @@ export const MORE_INFO_STYLE = `
   .bar.big .seg:first-child { border-radius:6px 0 0 6px; }
   .bar.big .seg:nth-last-child(1 of .seg) { border-radius:0 6px 6px 0; }
   .override { position:absolute; top:2px; bottom:2px; border:2px solid #fff; border-radius:3px; box-sizing:border-box;
-    background:repeating-linear-gradient(135deg, #7b1fa2 0 5px, #9c4dcc 5px 10px); }
+    background:repeating-linear-gradient(135deg, var(--chauffage-override) 0 5px, var(--chauffage-override-lite) 5px 10px); }
   .bar:not(.big) .override { top:0; bottom:0; border-width:1px; }
   .bar.big .override { z-index:2; box-shadow:0 1px 4px rgba(0,0,0,.35); }
   .override-handle { position:absolute; top:-6px; bottom:-6px; right:-10px; width:18px; cursor:ew-resize; touch-action:none; }

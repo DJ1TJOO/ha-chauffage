@@ -1,11 +1,9 @@
 import type { ReactiveController } from 'lit';
 import { DAY_MIN, pct } from '../common.ts';
+import { SLOT_CLICK_PX, SLOT_TOUCH_SLOP } from '../gesture.ts';
 import { dayOn } from '../hvac.ts';
 import { slotTexts } from '../components/week/slot-bar.ts';
 import type { ChauffageProgrammeCard } from '../cards/programme-card.ts';
-
-// How far a finger moves sideways before it moves a time or a slot (#67), in pixels
-const TOUCH_SLOP = 8;
 
 // What a drag changes in place in a bar, to put back as Lit drew it: the attributes of its slots
 // and handles, and the texts of their times
@@ -49,20 +47,7 @@ export class SlotDrag implements ReactiveController {
       const day = Number(bar.dataset.day);
       if (!card._mayEdit(climate)) return false; // read-only weeks: nothing moves
       const idx = Number(seg.dataset.idx);
-      const segs = card.week(climate)[day];
-      if (idx < 1 || idx >= segs.length - 1) return false;
-      const sel = card._draft.selection;
-      const selected = !!sel && sel.climate === climate && sel.day === day && sel.idx === idx;
-      if (e.pointerType === 'touch' && !selected) return false;
-      e.preventDefault();
-      seg.setPointerCapture(e.pointerId);
-      this.start(bar);
-      this.drag = {
-        move: true, climate, day, idx, bar, el: seg, x0: e.clientX, y0: e.clientY, selected,
-        touch: e.pointerType === 'touch', orig: segs.map((s) => s.start),
-        start: segs[idx].start, length: segs[idx + 1].start - segs[idx].start, moved: false,
-      };
-      return true;
+      return this.startSegMove(bar, climate, day, idx, e);
     }
     const h = e.target.closest('.handle');
     if (!h || !card._mayEdit(h.parentElement.dataset.climate)) return false;
@@ -80,6 +65,32 @@ export class SlotDrag implements ReactiveController {
     return true;
   }
 
+  // `origin` is the press when a draw hands this pointer over before the hold.
+  startSegMove(bar, climate, day, idx, e, origin: { x: number; y: number } | null = null): boolean {
+    const card = this.card;
+    const segs = card.week(climate)[day];
+    if (idx < 1 || idx >= segs.length - 1) return false;
+
+    const sel = card._draft.selection;
+    const selected = !!sel && sel.climate === climate && sel.day === day && sel.idx === idx;
+    if (e.pointerType === 'touch' && !selected) return false;
+
+    const seg = bar.querySelector(`.seg[data-idx="${idx}"]`) || e.target.closest('.bar > .seg');
+    if (!seg) return false;
+
+    e.preventDefault();
+    seg.setPointerCapture(e.pointerId);
+    this.start(bar);
+
+    this.drag = {
+      move: true, climate, day, idx, bar, el: seg, selected,
+      x0: origin ? origin.x : e.clientX, y0: origin ? origin.y : e.clientY,
+      touch: e.pointerType === 'touch', orig: segs.map((s) => s.start),
+      start: segs[idx].start, length: segs[idx + 1].start - segs[idx].start, moved: false,
+    };
+    return true;
+  }
+
   // The pointer moves: the slots follow it, snapped to the step
   move(e) {
     const d = this.drag;
@@ -90,15 +101,15 @@ export class SlotDrag implements ReactiveController {
     if (d.touch && !d.started) {
       const dx = Math.abs(e.clientX - d.x0);
       const dy = Math.abs((e.clientY || 0) - (d.y0 || 0));
-      if (dy > dx && dy >= TOUCH_SLOP) { this.cancel(); return; }
-      if (dx < TOUCH_SLOP) return;
+      if (dy > dx && dy >= SLOT_TOUCH_SLOP) { this.cancel(); return; }
+      if (dx < SLOT_TOUCH_SLOP) return;
       d.started = true;
     }
     const step = card._config.step;
     const segs = card.week(d.climate)[d.day];
     if (d.move) {
       // A few pixels are still a click (opens the popover)
-      if (!d.moved && Math.abs(e.clientX - d.x0) < 5) return;
+      if (!d.moved && Math.abs(e.clientX - d.x0) < SLOT_CLICK_PX) return;
       if (!d.moved) {
         d.moved = true;
         d.bar.querySelectorAll(`.handle[data-idx="${d.idx}"], .handle[data-idx="${d.idx + 1}"]`)

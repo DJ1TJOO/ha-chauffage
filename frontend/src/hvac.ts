@@ -16,7 +16,7 @@ const HVAC_ICONS = { off: 'mdi:power', heat: 'mdi:fire', cool: 'mdi:snowflake', 
 export const OFF_COLOR = '#616161';
 // The stripes of an override, everywhere Chauffage draws one (the schedule card, the thermostat
 // card's chip, a row of the rooms card), with a white text
-export const OVERRIDE_STRIPES = 'repeating-linear-gradient(135deg, #7b1fa2 0 6px, #9c4dcc 6px 12px)';
+export const OVERRIDE_STRIPES = 'repeating-linear-gradient(135deg, var(--chauffage-override) 0 6px, var(--chauffage-override-lite) 6px 12px)';
 const HVAC_COLORS = {
   off: OFF_COLOR,
   heat: 'var(--state-climate-heat-color, #ff5722)',

@@ -58,6 +58,9 @@ thermostat. Vos modifications s'appliquent une fois enregistrées.
 - **Ajouter un créneau.** Touchez deux fois un créneau, à l'heure où le nouveau créneau doit
   commencer. Vous pouvez aussi toucher le créneau, puis *+ Insérer un créneau*. La carte coupe
   alors le créneau et sélectionne un nouveau créneau en son milieu.
+- **Dessiner un créneau.** Maintenez le doigt sur la semaine, puis faites-le glisser sur l'heure
+  que le nouveau créneau doit couvrir. La carte coupe cette heure dans le créneau que vous
+  maintenez et l'ouvre, pour que vous disiez ce qu'il est.
 - **Déplacer le début d'un créneau.** Faites glisser la poignée entre deux créneaux, ou tapez
   l'heure dans le champ *de* du créneau.
 - **Supprimer un créneau.** Touchez le créneau, puis *Supprimer*. Le créneau précédent prend sa

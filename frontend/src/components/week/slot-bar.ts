@@ -99,7 +99,7 @@ function override(card: ChauffageProgrammeCard, climate: string, days: number[])
   // The label inside the block. A block narrower than its label (the stylesheet measures it)
   // keeps "⏱" alone; where the override ends, the label goes next to the block instead, as a
   // tag, on the side with room (placeTags). A phone has no tooltip
-  return html`<div class="override${sel ? ' sel' : ''}${piece.isLast ? ' last' : ''}${dated ? ' dated' : ''}" data-climate=${climate} data-day=${piece.day}
+  return html`<div class="stripes override${sel ? ' sel' : ''}${piece.isLast ? ' last' : ''}${dated ? ' dated' : ''}" data-climate=${climate} data-day=${piece.day}
       style=${`left:${pct(piece.start)}%;width:${pct(piece.end - piece.start)}%`} title=${loc.t('temporarySetpointTitle', { label: sentence })}>
     <span class="override-label">⏱<span class="rest">${what}</span></span>
     ${piece.isLast ? html`<span class=${`override-tag${piece.end > DAY_MIN * 0.6 ? ' before' : ''}`}>⏱${what}</span>` : nothing}

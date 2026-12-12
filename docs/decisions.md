@@ -1363,6 +1363,28 @@ dashboards, automations, scripts and by voice without the card
   **By touch, only the selected slot moves**: a finger sliding over the
   week (to scroll, or to read a day shown larger) must not move slots by accident; tap it, then
   slide it.
+- **A drag draws a new slot.** Hold, then drag across the time the new slot should cover. The
+  hold keeps a scroll, a tap, or a slot move from drawing by accident. On a phone the hold is
+  400 ms, for the first slot, the last slot and a middle slot. On desktop the first and the last
+  slots draw as soon as the drag moves sideways, because those slots are not moved as a whole.
+  A middle slot on desktop waits 500 ms, so a drag that moves at once still moves the slot. The
+  four waits are separate. The press stays one edge, and the finger is the other, on either side
+  of the press. A drag inside one step changes nothing. After the hold, a short sideways move is
+  still a click: 16 px with a mouse, 32 px with a finger. A swipe scrolls until the hold has
+  finished. Only then is the scroll blocked, and a move up or down keeps the time following the
+  finger, until the finger is 128 px above or below the press: the draw is dropped and the page
+  scrolls. Before the hold, a sideways move is the slot drag the week already had. With a middle
+  slot's popover open, the hold draws nothing and the drag moves that slot. A rose striped bar
+  with a + shows the time while the finger moves, in the shape of an override. Rose sits between
+  a boost's red and the purple of an override. A royal blue such as #1D4ED8 is 15° of hue from
+  comfort's cool blue, and 7° from the indigo of frost protection when cooling. Fan only is
+  cyan, teal is eco when cooling, and green is eco. On release the week cuts
+  that time out of the slot under the press and opens the piece, as a double tap does. The piece keeps that slot's
+  preset, or its HVAC mode when the slot has none, and it is not merged with the slots beside
+  it. Left as it was cut, the piece joins its slot again when the popover closes. The click
+  after the release leaves the popover open. *Delete* removes only that piece, so a boundary
+  the drag moved stays moved.
+  Restoring those boundaries waits for undo and redo. On the week, the drag draws a slot.
 - **The visual editor follows HA's own card editors** (Entities, Tile): one row per thermostat
   (drag handle, picker, remove, edit), the edit button opening the thermostat's page with its
   optional name. It is built on HA's elements (`ha-entity-picker`, `ha-sortable`, `ha-form`),

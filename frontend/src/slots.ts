@@ -1,4 +1,4 @@
-import { NO_PRESET_MODES, clone, hasNoPreset, sameSlot, slotSettings, toHM, toMin, withSettings } from './common.ts';
+import { DAY_MIN, NO_PRESET_MODES, clone, hasNoPreset, sameSlot, slotSettings, toHM, toMin, withSettings } from './common.ts';
 
 // A day's slots in order, the first one at 00:00, one slot per start time. Two slots in a row
 // that are the same stay two slots: the user cut them (docs/decisions.md, "Card")
@@ -21,6 +21,29 @@ export const copyOfDay = (segs) => clone(segs).map(({ cut: _, ...slot }) => slot
 // between them
 export function joinAt(segs, idx) {
   if (idx > 0 && idx < segs.length && sameSlot(segs[idx - 1], segs[idx])) segs.splice(idx, 1);
+}
+
+// `slot` written from `start` to `end` over the day's slots. The slots before stay. The slot
+// that covered `end` continues from `end`. The new list, and the index of the written slot.
+export function replaceWithSlot(segs, start, end, slot) {
+  const at = (minute) => {
+    let found = segs[0];
+    for (const s of segs) {
+      if (s.start <= minute) found = s;
+      else break;
+    }
+    return found;
+  };
+
+  const before = segs.filter((s) => s.start < start);
+  const afterSlot = end < DAY_MIN ? { ...at(end), start: end } : null;
+  const after = segs.filter((s) => s.start > end);
+
+  const next = [...before, { ...slot, start }];
+  const idx = next.length - 1;
+  if (afterSlot) next.push(afterSlot);
+  next.push(...after);
+  return { segs: next, idx };
 }
 
 // A slot from the integration ([start, preset, settings?]) or from its text form

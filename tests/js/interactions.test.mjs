@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { act, day, openMenu, openOverride, openSlot, redraw, save, selected, settle, unsaved } from './driver.mjs';
 import { historyShown, newSchedule, openThermostatsMenu, showAll, showSchedule, shown, tickThermostat } from './driver.mjs';
 import { client } from '../../frontend/src/client/chauffage-client.ts';
+import { STYLE } from '../../frontend/src/styles.ts';
 
 const $ = (card, selector) => card.shadowRoot.querySelector(selector);
 // One pixel per minute: clientX is a time of day in minutes
@@ -185,14 +186,6 @@ describe('dragging a whole slot', () => {
     assert.deepEqual(day(card, 'climate.salon', 0).slice(1, 3), ['15:15 comfort', '17:15 eco']); // next slot at 17:30
   });
 
-  test('the first and the last slots of the day do not move', async () => {
-    const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
-    await drag(card, 0, 3 * 60, 4 * 60);
-    await drag(card, 4, 23 * 60, 22 * 60);
-    assert.deepEqual(day(card, 'climate.salon', 0), WEEKDAY);
-    assert.ok(!unsaved(card));
-  });
-
   test('a tiny move is still a click: it selects the slot', async () => {
     const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
     await drag(card, 1, 7 * 60, 7 * 60 + 2);
@@ -209,6 +202,247 @@ describe('dragging a whole slot', () => {
     await drag(card, 1, 7 * 60, 8 * 60, 'touch');
     assert.deepEqual(day(card, 'climate.salon', 0).slice(1, 3), ['07:30 comfort', '09:30 eco']);
     assert.ok($(card, '.seg.sel[data-idx="1"]')); // still selected: it can slide again
+  });
+});
+
+describe('long press and drag to create a slot', () => {
+  beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date('2026-10-12T10:00:00+02:00') }));
+  afterEach(() => mock.timers.reset());
+
+  const pressAndDrag = async (card, idx, fromMinutes, toMinutes, { holdMs = 400, pointerType = 'mouse', dayIdx = 0 } = {}) => {
+    const bar = geometry($(card, `.bar[data-climate="climate.salon"][data-day="${dayIdx}"]`));
+    const seg = bar.querySelector(`.seg[data-idx="${idx}"]`);
+    const send = async (type, clientX, clientY = 100) => {
+      const e = new MouseEvent(type, { bubbles: true, composed: true, cancelable: true, clientX, clientY });
+      Object.defineProperty(e, 'pointerType', { value: pointerType });
+      Object.defineProperty(e, 'pointerId', { value: 1 });
+      seg.dispatchEvent(e); await settle();
+    };
+    await send('pointerdown', fromMinutes);
+    if (holdMs) { mock.timers.tick(holdMs); await settle(); }
+    if (toMinutes !== fromMinutes) await send('pointermove', toMinutes);
+    await send('pointerup', toMinutes);
+  };
+
+  test('holding and dragging on a bar draws a new slot for that time and opens its popover', async () => {
+    const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+
+    await pressAndDrag(card, 2, 10 * 60, 13 * 60, { pointerType: 'touch', holdMs: 400 }); // inside 08:30–17:30 eco
+
+    assert.deepEqual(day(card, 'climate.salon', 0), ['00:00 eco', '06:30 comfort', '08:30 eco', '10:00 eco', '13:00 eco', '17:30 comfort', '22:30 eco']);
+    assert.equal(unsaved(card), true);
+    assert.ok($(card, '.editor'), 'opens the slot popover on the new slot');
+    assert.equal(selected(card).idx, 3);
+  });
+
+  test('crossing the press puts the new time on the side the finger is on', async () => {
+    const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+    const bar = geometry($(card, '.bar[data-climate="climate.salon"][data-day="0"]'));
+    const seg = bar.querySelector('.seg[data-idx="2"]'); // 08:30–17:30
+    const send = async (type, clientX) => {
+      const e = new MouseEvent(type, { bubbles: true, composed: true, cancelable: true, clientX, clientY: 100 });
+      Object.defineProperty(e, 'pointerType', { value: 'touch' });
+      Object.defineProperty(e, 'pointerId', { value: 1 });
+      seg.dispatchEvent(e); await settle();
+    };
+
+    await send('pointerdown', 12 * 60);
+    mock.timers.tick(400); await settle();
+    await send('pointermove', 14 * 60); // forwards of the press
+    const forwards = $(card, '.drag-create');
+    assert.equal(parseFloat(forwards.style.left), 50);
+
+    await send('pointermove', 10 * 60); // back over the press
+    const back = $(card, '.drag-create');
+    assert.equal(parseFloat(back.style.left), 41.667);
+    assert.equal(parseFloat(back.style.width), 8.333);
+
+    await send('pointerup', 10 * 60);
+
+    assert.deepEqual(day(card, 'climate.salon', 0), ['00:00 eco', '06:30 comfort', '08:30 eco', '10:00 eco', '12:00 eco', '17:30 comfort', '22:30 eco']);
+  });
+
+  test('dragging across a slot boundary replaces that time, and Delete removes only the new slot', async () => {
+    const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+    await pressAndDrag(card, 1, 7 * 60, 10 * 60, { holdMs: 500 }); // across the 08:30 boundary
+
+    assert.deepEqual(day(card, 'climate.salon', 0), ['00:00 eco', '06:30 comfort', '07:00 comfort', '10:00 eco', '17:30 comfort', '22:30 eco']);
+    assert.equal($(card, '[data-act="cancel-drag"]'), null);
+
+    $(card, '[data-act="delete"]').click(); await settle();
+    assert.deepEqual(day(card, 'climate.salon', 0), ['00:00 eco', '06:30 comfort', '10:00 eco', '17:30 comfort', '22:30 eco']);
+  });
+
+  test('after the hold, a vertical scroll keeps the drag following the finger', async () => {
+    const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+    const bar = geometry($(card, '.bar[data-climate="climate.salon"][data-day="0"]'));
+    const seg = bar.querySelector('.seg[data-idx="2"]');
+    const send = async (type, clientX, clientY = 100) => {
+      const e = new MouseEvent(type, { bubbles: true, composed: true, cancelable: true, clientX, clientY });
+      Object.defineProperty(e, 'pointerType', { value: 'touch' });
+      Object.defineProperty(e, 'pointerId', { value: 1 });
+      seg.dispatchEvent(e); await settle();
+    };
+
+    await send('pointerdown', 10 * 60);
+    mock.timers.tick(400); await settle();
+
+    // The browser took the finger for a scroll: pointer moves stop, the touch still reports where it is
+    seg.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+    const move = new Event('touchmove');
+    Object.defineProperty(move, 'touches', { value: [{ clientX: 13 * 60, clientY: 200 }] });
+    window.dispatchEvent(move);
+    window.dispatchEvent(new Event('touchend')); await settle();
+
+    assert.equal(day(card, 'climate.salon', 0)[3], '10:00 eco');
+    assert.equal(day(card, 'climate.salon', 0)[4], '13:00 eco');
+  });
+
+  test('holding and releasing without dragging is a click on the slot', async () => {
+    const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+    await pressAndDrag(card, 2, 10 * 60, 10 * 60, { holdMs: 500 });
+
+    assert.deepEqual(day(card, 'climate.salon', 0), WEEKDAY);
+    assert.equal(unsaved(card), false);
+    assert.equal($(card, '.drag-create'), null);
+
+    $(card, '.bar[data-climate="climate.salon"][data-day="0"]').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: 10 * 60, clientY: 100 })); await settle();
+    assert.equal(selected(card).idx, 2);
+    assert.ok($(card, '.editor'));
+  });
+
+  test('on a middle slot whose popover is already open, holding still moves the slot instead of creating a new one', async () => {
+    const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+    $(card, '.bar[data-climate="climate.salon"][data-day="0"] .seg[data-idx="1"]').click(); await settle();
+    assert.ok($(card, '.editor'));
+
+    await pressAndDrag(card, 1, 7 * 60, 8 * 60, { holdMs: 500, pointerType: 'touch' });
+
+    assert.deepEqual(day(card, 'climate.salon', 0), ['00:00 eco', '07:30 comfort', '09:30 eco', '17:30 comfort', '22:30 eco']); // moved, not created
+  });
+
+  describe('with a mouse', () => {
+    test('a middle slot waits 500 ms before creating', async () => {
+      const early = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      await pressAndDrag(early, 2, 10 * 60, 13 * 60, { holdMs: 400, pointerType: 'mouse' });
+
+      assert.equal(day(early, 'climate.salon', 0).includes('10:00 comfort'), false);
+
+      const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      await pressAndDrag(card, 2, 10 * 60, 13 * 60, { holdMs: 500, pointerType: 'mouse' });
+
+      assert.equal(selected(card).idx, 3);
+
+      // Pointer capture makes the click that follows land on the bar, which must not close the popover
+      $(card, '.bar[data-climate="climate.salon"][data-day="0"]').click(); await settle();
+      assert.equal(selected(card).idx, 3);
+      assert.ok($(card, '.editor'));
+    });
+
+    test('the first and the last slots of the day start a create drag immediately', async () => {
+      const first = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      await pressAndDrag(first, 0, 3 * 60, 4 * 60, { holdMs: 0, pointerType: 'mouse' });
+
+      assert.deepEqual(day(first, 'climate.salon', 0), ['00:00 eco', '03:00 eco', '04:00 eco', '06:30 comfort', '08:30 eco', '17:30 comfort', '22:30 eco']);
+
+      const last = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      await pressAndDrag(last, 4, 23 * 60, 22 * 60, { holdMs: 0, pointerType: 'mouse' });
+
+      assert.deepEqual(day(last, 'climate.salon', 0), ['00:00 eco', '06:30 comfort', '08:30 eco', '17:30 comfort', '22:00 eco', '23:00 eco']);
+    });
+  });
+
+  describe('with a touch', () => {
+    test('before the hold, a finger can scroll the day', async () => {
+      assert.doesNotMatch(STYLE, /\.bar > \.seg \{[^}]*touch-action:\s*none/);
+
+      const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      const bar = geometry($(card, '.bar[data-climate="climate.salon"][data-day="0"]'));
+      const seg = bar.querySelector('.seg[data-idx="2"]');
+      const down = new MouseEvent('pointerdown', { bubbles: true, composed: true, cancelable: true, clientX: 10 * 60, clientY: 100 });
+      Object.defineProperty(down, 'pointerType', { value: 'touch' });
+      Object.defineProperty(down, 'pointerId', { value: 1 });
+      seg.dispatchEvent(down); await settle();
+
+      const slide = new MouseEvent('pointermove', { bubbles: true, composed: true, cancelable: true, clientX: 10 * 60, clientY: 180 });
+      Object.defineProperty(slide, 'pointerType', { value: 'touch' });
+      Object.defineProperty(slide, 'pointerId', { value: 1 });
+      seg.dispatchEvent(slide);
+      const scroll = new Event('touchmove', { bubbles: true, cancelable: true });
+      seg.dispatchEvent(scroll);
+
+      assert.equal(slide.defaultPrevented, false);
+      assert.equal(scroll.defaultPrevented, false);
+      assert.equal(bar.style.touchAction, '');
+      assert.deepEqual(day(card, 'climate.salon', 0), WEEKDAY);
+
+      mock.timers.tick(400); await settle();
+      const held = new Event('touchmove', { bubbles: true, cancelable: true });
+      seg.dispatchEvent(held);
+
+      assert.equal(held.defaultPrevented, true);
+      assert.equal(bar.style.touchAction, 'none');
+    });
+
+    test('a finger 128 px up or down drops the draw', async () => {
+      const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      const bar = geometry($(card, '.bar[data-climate="climate.salon"][data-day="0"]'));
+      const seg = bar.querySelector('.seg[data-idx="2"]');
+      const send = async (type, clientX, clientY) => {
+        const e = new MouseEvent(type, { bubbles: true, composed: true, cancelable: true, clientX, clientY });
+        Object.defineProperty(e, 'pointerType', { value: 'touch' });
+        Object.defineProperty(e, 'pointerId', { value: 1 });
+        seg.dispatchEvent(e); await settle();
+      };
+
+      await send('pointerdown', 10 * 60, 100);
+      await send('pointermove', 10 * 60, 100 + 128);
+      mock.timers.tick(400); await settle();
+      await send('pointermove', 13 * 60, 100 + 128);
+      await send('pointerup', 13 * 60, 100 + 128);
+
+      assert.deepEqual(day(card, 'climate.salon', 0), WEEKDAY);
+
+      const held = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      const heldBar = geometry($(held, '.bar[data-climate="climate.salon"][data-day="0"]'));
+      const heldSeg = heldBar.querySelector('.seg[data-idx="2"]');
+      const down = new MouseEvent('pointerdown', { bubbles: true, composed: true, cancelable: true, clientX: 10 * 60, clientY: 100 });
+      Object.defineProperty(down, 'pointerType', { value: 'touch' });
+      Object.defineProperty(down, 'pointerId', { value: 1 });
+      heldSeg.dispatchEvent(down); await settle();
+      mock.timers.tick(400); await settle();
+
+      const scroll = new Event('touchmove', { bubbles: true, cancelable: true });
+      Object.defineProperty(scroll, 'touches', { value: [{ clientX: 13 * 60, clientY: 100 + 128 }] });
+      heldSeg.dispatchEvent(scroll); await settle();
+
+      assert.equal(scroll.defaultPrevented, false);
+      assert.equal(heldBar.style.touchAction, '');
+      assert.deepEqual(day(held, 'climate.salon', 0), WEEKDAY);
+    });
+
+    test('a first or last slot waits 400 ms', async () => {
+      const early = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      await pressAndDrag(early, 0, 60, 3 * 60, { holdMs: 0, pointerType: 'touch' });
+
+      assert.deepEqual(day(early, 'climate.salon', 0), WEEKDAY);
+
+      const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      await pressAndDrag(card, 0, 60, 3 * 60, { holdMs: 400, pointerType: 'touch' });
+
+      assert.equal(day(card, 'climate.salon', 0)[1], '01:00 eco');
+    });
+
+    test('a short sideways move after the hold is a click, not a new slot', async () => {
+      const card = createCard(fakeHass(), { show: ['climate.salon'] }); await settle();
+      await pressAndDrag(card, 2, 10 * 60, 10 * 60 + 20, { holdMs: 400, pointerType: 'touch' });
+
+      assert.deepEqual(day(card, 'climate.salon', 0), WEEKDAY);
+
+      $(card, '.bar[data-climate="climate.salon"][data-day="0"]').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: 10 * 60 + 20, clientY: 100 })); await settle();
+      assert.equal(selected(card).idx, 2);
+      assert.ok($(card, '.editor'));
+    });
   });
 });
 

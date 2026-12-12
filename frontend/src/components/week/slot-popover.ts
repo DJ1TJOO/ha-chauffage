@@ -11,8 +11,8 @@ import { PopoverPlacement } from '../../controllers/popover-placement.ts';
 import type { ChauffageProgrammeCard } from '../../cards/programme-card.ts';
 
 // The popover of the slot selected (the draft's `selection`), under the slot: its times, its HVAC
-// mode and its preset, the setpoint it applies, the fan and the vanes, then Insert a slot and
-// Delete.
+// mode and its preset, the setpoint it applies, the fan and the vanes, then Insert a slot, with
+// Cancel next to Delete when this slot was just drawn.
 // It draws in the card's light DOM, and is drawn again with the card.
 export class ChauffageSlotPopover extends LitElement {
   static properties = {

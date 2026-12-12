@@ -200,7 +200,10 @@ describe('the rooms card', () => {
     assert.equal(text(row(card, 'climate.salon').querySelector('.rc-state .rc-override')), '⏱ jusqu\'à 11:30');
     const style = card.shadowRoot.querySelector('style').textContent;
     // The stripes of the thermostat card's chip and of the schedule card's override
-    assert.match(style, /\.rc-override \{[^}]*repeating-linear-gradient\(135deg, #7b1fa2 0 6px, #9c4dcc 6px 12px\)/);
+    assert.match(style, /\.rc-override \{[^}]*repeating-linear-gradient\(135deg, var\(--chauffage-override\) 0 6px, var\(--chauffage-override-lite\) 6px 12px\)/);
+    const root = document.documentElement.style;
+    assert.equal(root.getPropertyValue('--chauffage-override'), '#7b1fa2');
+    assert.equal(root.getPropertyValue('--chauffage-override-lite'), '#9c4dcc');
     assert.doesNotMatch(style, /\.rc-row\.override \.rc-(step|value)/);
   });
 
